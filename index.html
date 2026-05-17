@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Block Blaster</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      min-height: 100vh;
+      background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-family: 'Courier New', monospace;
+      padding: 20px;
+      user-select: none;
+    }
+
+    h1 {
+      font-size: 36px;
+      font-weight: 900;
+      letter-spacing: 6px;
+      color: #fff;
+      text-shadow: 0 0 20px #a78bfa, 0 0 40px #7c3aed;
+      text-transform: uppercase;
+      text-align: center;
+    }
+
+    #scores {
+      display: flex;
+      gap: 30px;
+      justify-content: center;
+      margin-top: 10px;
+    }
+
+    .score-block {
+      color: #a78bfa;
+      font-size: 13px;
+      letter-spacing: 2px;
+      text-align: center;
+    }
+
+    .score-block span {
+      color: #fff;
+      font-size: 22px;
+      font-weight: 700;
+      display: block;
+    }
+
+    .score-block.best span { color: #FFE66D; }
+
+    #combo-msg {
+      height: 30px;
+      margin: 8px 0 4px;
+      text-align: center;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      opacity: 0;
+      transition: opacity 0.3s;
+    }
+
+    #combo-msg.show {
+      opacity: 1;
+      animation: popIn 0.35s ease-out;
+    }
+
+    #grid-wrapper {
+      position: relative;
+      border-radius: 12px;
+      overflow: hidden;
+      box-shadow: 0 0 40px rgba(124,58,237,0.5);
+      border: 2px solid rgba(167,139,250,0.3);
+      transition: box-shadow 0.15s;
+    }
+
+    #grid-wrapper.flashing {
+      box-shadow: 0 0 60px 10px rgba(255,255,255,0.6), 0 0 40px rgba(124,58,237,0.5);
+    }
+
+    #grid {
+      display: grid;
+      grid-template-columns: repeat(8, 44px);
+      grid-template-rows: repeat(8, 44px);
+      gap: 2px;
+      background: #1a1730;
+      padding: 2px;
+    }
+
+    .cell {
+      width: 44px;
+      height: 44px;
+      border-radius: 5px;
+      border: 1px solid rgba(255,255,255,0.06);
+      background: rgba(255,255,255,0.04);
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.08s;
+      cursor: default;
+    }
+
+    .cell.filled {
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.2), 0 2px 4px rgba(0,0,0,0.3);
+    }
+
+    .cell.preview-valid {
+      border: 2px solid var(--piece-color) !important;
+      background: color-mix(in srgb, var(--piece-color) 50%, transparent) !important;
+    }
+
+    .cell.preview-invalid {
+      border: 2px solid rgba(255,80,80,0.7) !important;
+      background: rgba(255,80,80,0.25) !important;
+    }
+
+    #grid-wrapper.has-selected .cell { cursor: pointer; }
+
+    .anchor-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      pointer-events: none;
+      position: absolute;
+      animation: anchorPulse 0.9s ease-in-out infinite;
+    }
+
+    .anchor-dot.valid {
+      background: #ffffff;
+      box-shadow: 0 0 8px 3px rgba(255,255,255,0.9);
+    }
+
+    .anchor-dot.invalid {
+      background: rgba(255,100,100,0.95);
+      box-shadow: 0 0 8px 3px rgba(255,80,80,0.8);
+    }
+
+    /* Clear animation classes */
+    .cell.anim-flash {
+      animation: cellFlash 0.2s ease-out forwards !important;
+      border: 1px solid white !important;
+      z-index: 2;
+      transition: none !important;
+    }
+
+    .cell.anim-explode {
+      animation: cellExplode 0.26s ease-out forwards !important;
+      z-index: 2;
+      transition: none !important;
+    }
+
+    .cell.anim-fade {
+      animation: cellFade 0.18s ease-in forwards !important;
+      background: transparent !important;
+      border: 1px solid transparent !important;
+      transition: none !important;
+    }
+
+    #tray {
+      margin-top: 24px;
+      display: flex;
+      gap: 16px;
+      align-items: center;
+    }
+
+    .tray-slot {
+      width: 100px;
+      height: 100px;
+      background: rgba(255,255,255,0.03);
+      border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.08);
+    }
+
+    .tray-piece {
+      width: 100px;
+      height: 100px;
+      background: rgba(255,255,255,0.05);
+      border: 2px solid rgba(255,255,255,0.1);
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .tray-piece.selected {
+      background: rgba(167,139,250,0.15);
+      border-color: #a78bfa;
+      box-shadow: 0 0 20px rgba(167,139,250,0.4);
+      transform: scale(1.05);
+    }
+
+    .mini-grid {
+      display: grid;
+      gap: 2px;
+    }
+
+    .mini-cell {
+      width: 20px;
+      height: 20px;
+      border-radius: 3px;
+      background: transparent;
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .mini-cell.filled {
+      box-shadow: inset 0 1px 0 rgba(255,255,255,0.3);
+    }
+
+    .mini-anchor {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.9);
+      box-shadow: 0 0 4px 2px rgba(255,255,255,0.6);
+      pointer-events: none;
+    }
+
+    .tray-piece.selected .mini-anchor {
+      animation: anchorPulse 0.9s ease-in-out infinite;
+    }
+
+    #legend {
+      margin-top: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: rgba(255,255,255,0.4);
+      font-size: 11px;
+      letter-spacing: 1px;
+    }
+
+    .legend-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: rgba(255,255,255,0.85);
+      box-shadow: 0 0 4px rgba(255,255,255,0.6);
+      flex-shrink: 0;
+    }
+
+    .legend-hint {
+      color: rgba(255,255,255,0.25);
+      font-size: 11px;
+      letter-spacing: 1px;
+    }
+
+    /* Game over overlay */
+    #game-over {
+      display: none;
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      background: rgba(15,12,41,0.93);
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      border-radius: 10px;
+    }
+
+    #game-over.show { display: flex; }
+
+    #game-over h2 {
+      color: #FF6B6B;
+      font-size: 28px;
+      font-weight: 900;
+      letter-spacing: 4px;
+      text-shadow: 0 0 20px #FF6B6B;
+    }
+
+    #game-over p {
+      color: #fff;
+      margin: 12px 0;
+      font-size: 16px;
+    }
+
+    #restart-btn {
+      margin-top: 8px;
+      padding: 10px 28px;
+      background: linear-gradient(135deg, #7c3aed, #a78bfa);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      font-family: 'Courier New', monospace;
+      box-shadow: 0 0 20px rgba(167,139,250,0.5);
+    }
+
+    @keyframes cellFlash {
+      0%   { filter: brightness(1); }
+      50%  { background: #ffffff !important; filter: brightness(3) saturate(0); box-shadow: 0 0 20px 8px white; }
+      100% { background: #ffffff !important; filter: brightness(2.5); }
+    }
+
+    @keyframes cellExplode {
+      0%   { transform: scale(1);    opacity: 1;   filter: brightness(2.5); }
+      50%  { transform: scale(1.35); opacity: 0.8; filter: brightness(3) saturate(2); }
+      100% { transform: scale(0.4);  opacity: 0;   filter: brightness(1); }
+    }
+
+    @keyframes cellFade {
+      0%   { transform: scale(0.4); opacity: 0; }
+      100% { transform: scale(0);   opacity: 0; }
+    }
+
+    @keyframes popIn {
+      0%   { transform: scale(0.4) translateY(6px); opacity: 0; }
+      65%  { transform: scale(1.2) translateY(-2px); opacity: 1; }
+      100% { transform: scale(1) translateY(0); opacity: 1; }
+    }
+
+    @keyframes anchorPulse {
+      0%, 100% { transform: scale(1);   opacity: 0.9; }
+      50%       { transform: scale(1.4); opacity: 1; }
+    }
+  </style>
+</head>
+<body>
+
+  <h1>Block Blaster</h1>
+
+  <div id="scores">
+    <div class="score-block">SCORE <span id="score-val">0</span></div>
+    <div class="score-block best">BEST <span id="best-val">0</span></div>
+  </div>
+
+  <div id="combo-msg"></div>
+
+  <div id="grid-wrapper">
+    <div id="game-over">
+      <h2>GAME OVER</h2>
+      <p>Score: <strong id="final-score">0</strong></p>
+      <button id="restart-btn">Play Again</button>
+    </div>
+    <div id="grid"></div>
+  </div>
+
+  <div id="tray"></div>
+
+  <div id="legend">
+    <div class="legend-row">
+      <div class="legend-dot"></div>
+      <span>= ANCHOR POINT — the cell you click to place the piece</span>
+    </div>
+    <div class="legend-hint">CLICK A PIECE · HOVER TO PREVIEW · CLICK THE GRID TO PLACE</div>
+  </div>
+
+  <script>
+    const GRID_SIZE = 8;
+
+    const BLOCK_SHAPES = [
+      { cells: [[0,0],[0,1],[0,2],[0,3]], color: "#FF6B6B" },
+      { cells: [[0,0],[1,0],[2,0],[3,0]], color: "#FF6B6B" },
+      { cells: [[0,0],[0,1],[0,2]], color: "#4ECDC4" },
+      { cells: [[0,0],[1,0],[2,0]], color: "#4ECDC4" },
+      { cells: [[0,0],[0,1],[1,0],[1,1]], color: "#FFE66D" },
+      { cells: [[0,0],[0,1],[0,2],[1,2]], color: "#A8E6CF" },
+      { cells: [[0,0],[1,0],[2,0],[2,1]], color: "#A8E6CF" },
+      { cells: [[0,2],[1,0],[1,1],[1,2]], color: "#DDA0DD" },
+      { cells: [[0,0],[0,1],[0,2],[1,0]], color: "#DDA0DD" },
+      { cells: [[0,0],[0,1],[1,1],[1,2]], color: "#FFB347" },
+      { cells: [[0,1],[1,0],[1,1],[2,0]], color: "#FFB347" },
+      { cells: [[0,0],[0,1]], color: "#87CEEB" },
+      { cells: [[0,0],[1,0]], color: "#87CEEB" },
+      { cells: [[0,0],[0,1],[0,2],[1,0],[1,1],[1,2],[2,0],[2,1],[2,2]], color: "#FF6B6B" },
+      { cells: [[0,0]], color: "#E8E8E8" },
+      { cells: [[0,0],[0,1],[1,0]], color: "#98FB98" },
+      { cells: [[0,0],[1,0],[1,1]], color: "#98FB98" },
+    ];
+
+    // --- State ---
+    let grid = emptyGrid();
+    let pieces = [rp(), rp(), rp()];
+    let used = [false, false, false];
+    let score = 0;
+    let highScore = 0;
+    let selected = null;
+    let hoverCell = null;
+    let gameOver = false;
+    let combo = 0;
+    let animating = false;
+    let animTimer = null;
+
+    // Cell DOM elements keyed by "r,c"
+    const cellEls = {};
+
+    function rp() {
+      return BLOCK_SHAPES[Math.floor(Math.random() * BLOCK_SHAPES.length)];
+    }
+
+    function emptyGrid() {
+      return Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(null));
+    }
+
+    function canPlace(g, piece, row, col) {
+      for (const [dr, dc] of piece.cells) {
+        const r = row + dr, c = col + dc;
+        if (r < 0 || r >= GRID_SIZE || c < 0 || c >= GRID_SIZE) return false;
+        if (g[r][c] !== null) return false;
+      }
+      return true;
+    }
+
+    function placePiece(g, piece, row, col) {
+      const ng = g.map(r => [...r]);
+      for (const [dr, dc] of piece.cells) ng[row + dr][col + dc] = piece.color;
+      return ng;
+    }
+
+    function findLines(g) {
+      const rows = [], cols = [];
+      for (let r = 0; r < GRID_SIZE; r++)
+        if (g[r].every(c => c !== null)) rows.push(r);
+      for (let c = 0; c < GRID_SIZE; c++)
+        if (g.every(r => r[c] !== null)) cols.push(c);
+      return { rows, cols };
+    }
+
+    function applyClears(g, rows, cols) {
+      const ng = g.map(r => [...r]);
+      for (const r of rows) for (let c = 0; c < GRID_SIZE; c++) ng[r][c] = null;
+      for (const c of cols) for (let r = 0; r < GRID_SIZE; r++) ng[r][c] = null;
+      return ng;
+    }
+
+    function pieceCanFitAnywhere(g, piece) {
+      for (let r = 0; r < GRID_SIZE; r++)
+        for (let c = 0; c < GRID_SIZE; c++)
+          if (canPlace(g, piece, r, c)) return true;
+      return false;
+    }
+
+    function getPieceBounds(cells) {
+      return {
+        rows: Math.max(...cells.map(([r]) => r)) + 1,
+        cols: Math.max(...cells.map(([, c]) => c)) + 1
+      };
+    }
+
+    // --- DOM helpers ---
+    function setScoreDisplay() {
+      document.getElementById('score-val').textContent = score;
+      document.getElementById('best-val').textContent = highScore;
+    }
+
+    function showCombo(msg, isCombo) {
+      const el = document.getElementById('combo-msg');
+      el.textContent = msg;
+      el.style.color = isCombo ? '#FF6B6B' : '#FFE66D';
+      el.style.textShadow = isCombo ? '0 0 12px #FF6B6B' : '0 0 10px #FFE66D';
+      el.classList.remove('show');
+      void el.offsetWidth; // reflow to restart animation
+      el.classList.add('show');
+      clearTimeout(el._timer);
+      el._timer = setTimeout(() => el.classList.remove('show'), 1300);
+    }
+
+    // --- Build grid DOM ---
+    function buildGrid() {
+      const gridEl = document.getElementById('grid');
+      gridEl.innerHTML = '';
+      for (let r = 0; r < GRID_SIZE; r++) {
+        for (let c = 0; c < GRID_SIZE; c++) {
+          const cell = document.createElement('div');
+          cell.className = 'cell';
+          cell.dataset.r = r;
+          cell.dataset.c = c;
+          cell.addEventListener('click', () => onCellClick(r, c));
+          cell.addEventListener('mouseenter', () => onCellHover(r, c));
+          cell.addEventListener('mouseleave', onCellLeave);
+          gridEl.appendChild(cell);
+          cellEls[`${r},${c}`] = cell;
+        }
+      }
+    }
+
+    function renderGrid() {
+      for (let r = 0; r < GRID_SIZE; r++) {
+        for (let c = 0; c < GRID_SIZE; c++) {
+          const cell = cellEls[`${r},${c}`];
+          const color = grid[r][c];
+          cell.className = 'cell' + (color ? ' filled' : '');
+          cell.style.background = color || '';
+          cell.style.borderColor = color ? color + 'cc' : '';
+          cell.style.boxShadow = color ? 'inset 0 1px 0 rgba(255,255,255,0.2), 0 2px 4px rgba(0,0,0,0.3)' : '';
+          // clear anchor dot
+          const existing = cell.querySelector('.anchor-dot');
+          if (existing) existing.remove();
+        }
+      }
+      // Apply preview — offset so anchor cell lands exactly on the hovered cell
+      if (selected !== null && hoverCell && !animating) {
+        const piece = pieces[selected];
+        const [hr, hc] = hoverCell;
+        const [anchorDr, anchorDc] = piece.cells[0];
+        const originR = hr - anchorDr;
+        const originC = hc - anchorDc;
+        const valid = canPlace(grid, piece, originR, originC);
+        for (const [dr, dc] of piece.cells) {
+          const r = originR + dr, c = originC + dc;
+          if (r < 0 || r >= GRID_SIZE || c < 0 || c >= GRID_SIZE) continue;
+          const cell = cellEls[`${r},${c}`];
+          cell.style.setProperty('--piece-color', piece.color);
+          cell.classList.add(valid ? 'preview-valid' : 'preview-invalid');
+          if (dr === anchorDr && dc === anchorDc) {
+            const dot = document.createElement('div');
+            dot.className = 'anchor-dot ' + (valid ? 'valid' : 'invalid');
+            cell.appendChild(dot);
+          }
+        }
+      }
+    }
+
+    // --- Build tray DOM ---
+    function buildTray() {
+      const tray = document.getElementById('tray');
+      tray.innerHTML = '';
+      for (let i = 0; i < 3; i++) {
+        if (used[i]) {
+          const slot = document.createElement('div');
+          slot.className = 'tray-slot';
+          tray.appendChild(slot);
+          continue;
+        }
+        const piece = pieces[i];
+        const { rows, cols } = getPieceBounds(piece.cells);
+        const wrap = document.createElement('div');
+        wrap.className = 'tray-piece' + (selected === i ? ' selected' : '');
+        wrap.addEventListener('click', () => {
+          selected = (selected === i) ? null : i;
+          buildTray();
+          const wrapper = document.getElementById('grid-wrapper');
+          wrapper.classList.toggle('has-selected', selected !== null);
+          renderGrid();
+        });
+
+        const miniGrid = document.createElement('div');
+        miniGrid.className = 'mini-grid';
+        miniGrid.style.gridTemplateColumns = `repeat(${cols}, 20px)`;
+        miniGrid.style.gridTemplateRows = `repeat(${rows}, 20px)`;
+
+        const [anchorR, anchorC] = piece.cells[0];
+        for (let r = 0; r < rows; r++) {
+          for (let c = 0; c < cols; c++) {
+            const filled = piece.cells.some(([pr, pc]) => pr === r && pc === c);
+            const mc = document.createElement('div');
+            mc.className = 'mini-cell' + (filled ? ' filled' : '');
+            mc.style.background = filled ? piece.color : 'transparent';
+            if (r === anchorR && c === anchorC && filled) {
+              const dot = document.createElement('div');
+              dot.className = 'mini-anchor';
+              mc.appendChild(dot);
+            }
+            miniGrid.appendChild(mc);
+          }
+        }
+        wrap.appendChild(miniGrid);
+        tray.appendChild(wrap);
+      }
+    }
+
+    // --- Event handlers ---
+    function onCellHover(r, c) {
+      if (selected === null || animating) return;
+      hoverCell = [r, c];
+      renderGrid();
+    }
+
+    function onCellLeave() {
+      hoverCell = null;
+      renderGrid();
+    }
+
+    function onCellClick(row, col) {
+      if (gameOver || selected === null || animating) return;
+      const piece = pieces[selected];
+      const [anchorDr, anchorDc] = piece.cells[0];
+      const originR = row - anchorDr;
+      const originC = col - anchorDc;
+      if (!canPlace(grid, piece, originR, originC)) return;
+
+      const placed = placePiece(grid, piece, originR, originC);
+      const { rows: rowsToClear, cols: colsToClear } = findLines(placed);
+
+      const newUsed = [...used];
+      newUsed[selected] = true;
+      selected = null;
+      hoverCell = null;
+      document.getElementById('grid-wrapper').classList.remove('has-selected');
+
+      const linesCleared = rowsToClear.length + colsToClear.length;
+      let newCombo = combo;
+      let points = piece.cells.length;
+
+      if (linesCleared > 0) {
+        newCombo += 1;
+        const bonus = linesCleared > 1 ? linesCleared * linesCleared : linesCleared;
+        points += bonus * 10 + newCombo * 5;
+        const msg = newCombo >= 2 ? `${newCombo}× COMBO!  +${points}` : `LINE CLEAR!  +${points}`;
+
+        const clearCells = new Set();
+        for (const r of rowsToClear) for (let c = 0; c < GRID_SIZE; c++) clearCells.add(`${r},${c}`);
+        for (const c of colsToClear) for (let r = 0; r < GRID_SIZE; r++) clearCells.add(`${r},${c}`);
+
+        const pendingGrid = applyClears(placed, rowsToClear, colsToClear);
+        const pendingScore = score + points;
+
+        // Determine next pieces
+        let nextPieces, nextUsed, over;
+        if (newUsed.every(u => u)) {
+          nextPieces = [rp(), rp(), rp()];
+          nextUsed = [false, false, false];
+          over = !nextPieces.some(p => pieceCanFitAnywhere(pendingGrid, p));
+        } else {
+          nextPieces = pieces;
+          nextUsed = newUsed;
+          over = !pieces.some((p, i) => !newUsed[i] && pieceCanFitAnywhere(pendingGrid, p));
+        }
+
+        // Show placed grid, then animate
+        grid = placed;
+        renderGrid();
+        runClearAnim(clearCells, placed, pendingGrid, pendingScore, newCombo, nextPieces, nextUsed, over, msg, newCombo >= 2);
+
+      } else {
+        combo = 0;
+        score += points;
+        if (score > highScore) highScore = score;
+        grid = placed;
+        used = newUsed;
+
+        if (newUsed.every(u => u)) {
+          pieces = [rp(), rp(), rp()];
+          used = [false, false, false];
+          if (!pieces.some(p => pieceCanFitAnywhere(grid, p))) {
+            gameOver = true;
+          }
+        } else {
+          if (!pieces.some((p, i) => !used[i] && pieceCanFitAnywhere(grid, p))) {
+            gameOver = true;
+          }
+        }
+
+        setScoreDisplay();
+        buildTray();
+        renderGrid();
+        if (gameOver) showGameOver();
+      }
+    }
+
+    function runClearAnim(clearCells, placedGrid, pendingGrid, pendingScore, newCombo, nextPieces, nextUsed, over, msg, isCombo) {
+      animating = true;
+      const wrapper = document.getElementById('grid-wrapper');
+
+      // Phase 1: flash
+      wrapper.classList.add('flashing');
+      clearCells.forEach(key => {
+        const el = cellEls[key];
+        el.style.background = placedGrid[+key.split(',')[0]][+key.split(',')[1]] || '#fff';
+        el.classList.add('anim-flash');
+      });
+
+      animTimer = setTimeout(() => {
+        // Phase 2: explode
+        wrapper.classList.remove('flashing');
+        clearCells.forEach(key => {
+          const el = cellEls[key];
+          const color = placedGrid[+key.split(',')[0]][+key.split(',')[1]] || '#fff';
+          el.classList.remove('anim-flash');
+          el.style.background = color;
+          el.style.boxShadow = `0 0 16px 4px ${color}aa`;
+          el.classList.add('anim-explode');
+        });
+
+        animTimer = setTimeout(() => {
+          // Phase 3: fade
+          clearCells.forEach(key => {
+            const el = cellEls[key];
+            el.classList.remove('anim-explode');
+            el.style.background = 'transparent';
+            el.style.boxShadow = '';
+            el.classList.add('anim-fade');
+          });
+
+          animTimer = setTimeout(() => {
+            // Done
+            clearCells.forEach(key => {
+              const el = cellEls[key];
+              el.classList.remove('anim-fade');
+            });
+
+            animating = false;
+            grid = pendingGrid;
+            score = pendingScore;
+            if (score > highScore) highScore = score;
+            combo = newCombo;
+            pieces = nextPieces;
+            used = nextUsed;
+
+            setScoreDisplay();
+            showCombo(msg, isCombo);
+            buildTray();
+            renderGrid();
+            if (over) { gameOver = true; showGameOver(); }
+
+          }, 180);
+        }, 260);
+      }, 200);
+    }
+
+    function showGameOver() {
+      document.getElementById('final-score').textContent = score;
+      document.getElementById('game-over').classList.add('show');
+    }
+
+    function restart() {
+      clearTimeout(animTimer);
+      animating = false;
+      grid = emptyGrid();
+      pieces = [rp(), rp(), rp()];
+      used = [false, false, false];
+      score = 0;
+      selected = null;
+      hoverCell = null;
+      gameOver = false;
+      combo = 0;
+      document.getElementById('game-over').classList.remove('show');
+      document.getElementById('grid-wrapper').classList.remove('has-selected', 'flashing');
+      setScoreDisplay();
+      buildTray();
+      renderGrid();
+    }
+
+    document.getElementById('restart-btn').addEventListener('click', restart);
+
+    // --- Init ---
+    buildGrid();
+    buildTray();
+    renderGrid();
+    setScoreDisplay();
+  </script>
+</body>
+</html>
